@@ -1,0 +1,96 @@
+name: Build QITAA Android APK
+
+on:
+  push:
+    branches:
+      - main
+      - build-apk
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Generate Android project
+        run: flutter create --platforms=android --org com.qitaa --project-name qitaa .
+      - name: Set Android application ID and label
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          import sys
+
+          gradle_files = [
+              Path("android/app/build.gradle"),
+              Path("android/app/build.gradle.kts"),
+          ]
+          found = False
+          for path in gradle_files:
+              if not path.exists():
+                  continue
+              text = path.read_text()
+              updated, namespace_count = re.subn(
+                  r'namespace\s*(?:=\s*)?"[^"]+"',
+                  'namespace = "com.qitaa.marketplace"',
+                  text,
+                  count=1,
+              )
+              updated, app_id_count = re.subn(
+                  r'applicationId\s*(?:=\s*)?"[^"]+"',
+                  'applicationId = "com.qitaa.marketplace"',
+                  updated,
+                  count=1,
+              )
+              if not namespace_count or not app_id_count:
+                  sys.exit(f"Could not find namespace and applicationId in {path}")
+              path.write_text(updated)
+              found = True
+          if not found:
+              sys.exit("Generated Android Gradle file not found")
+
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          text = manifest.read_text()
+          text, label_count = re.subn(
+              r'android:label="[^"]+"',
+              'android:label="قِطعة | QITAA"',
+              text,
+              count=1,
+          )
+          if not label_count:
+              sys.exit("Could not find app label in Android manifest")
+          if "android.permission.INTERNET" not in text:
+              text = text.replace(
+                  "<application",
+                  '    <uses-permission android:name="android.permission.INTERNET" />\n    <application',
+                  1,
+              )
+          manifest.write_text(text)
+          PY
+      - name: Install dependencies and build release APK
+        env:
+          API_BASE_URL: ${{ secrets.QITAA_API_BASE_URL }}
+        run: |
+          if [ -z "$API_BASE_URL" ]; then
+            echo "Missing GitHub secret QITAA_API_BASE_URL"
+            exit 1
+          fi
+          flutter pub get
+          flutter build apk --release --dart-define=API_BASE_URL="$API_BASE_URL"
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: qitaa-release-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error

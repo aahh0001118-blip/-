@@ -1,0 +1,4 @@
+Application ID: com.qitaa.marketplace
+App label: قِطعة | QITAA
+Platform: Android
+Launch market: Saudi Arabia only
