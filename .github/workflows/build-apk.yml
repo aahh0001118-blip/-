@@ -1,8 +1,9 @@
-name: Build Android APK
+name: Build QITAA Android APK
 
 on:
   push:
     branches:
+      - main
       - build-apk
   workflow_dispatch:
 
@@ -77,13 +78,19 @@ jobs:
               )
           manifest.write_text(text)
           PY
-      - name: Build release APK
+      - name: Install dependencies and build release APK
+        env:
+          API_BASE_URL: ${{ secrets.QITAA_API_BASE_URL }}
         run: |
+          if [ -z "$API_BASE_URL" ]; then
+            echo "Missing GitHub secret QITAA_API_BASE_URL"
+            exit 1
+          fi
           flutter pub get
-          flutter build apk --release
-      - uses: actions/upload-artifact@v4
+          flutter build apk --release --dart-define=API_BASE_URL="$API_BASE_URL"
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
         with:
-          name: qitaa-android-apk
+          name: qitaa-release-apk
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
-          retention-days: 7

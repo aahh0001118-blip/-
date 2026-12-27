@@ -1,3 +1,6 @@
-// Android emulator: http://10.0.2.2:3000
-// Physical device: replace with your development computer LAN IP.
-const String apiBaseUrl = 'http://10.0.2.2:3000';
+const String apiBaseUrl = String.fromEnvironment(
+  'API_BASE_URL',
+  defaultValue: 'https://YOUR-SERVER.onrender.com',
+);
+
+const Duration apiTimeout = Duration(seconds: 20);

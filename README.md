@@ -15,20 +15,22 @@ Delivery policy: show only offers with a supplied delivery estimate of 14 days o
 ## Build requirements
 Flutter stable, Android SDK, JDK supported by the installed Flutter/Android Gradle Plugin, and PostgreSQL 15+.
 
-## Generate Android wrapper and set application ID
+## Build the Android APK
 From this folder:
 ```bash
 flutter create --platforms=android --org com.qitaa .
 ```
-Then set `applicationId "com.qitaa.marketplace"` in `android/app/build.gradle` (or `build.gradle.kts` depending on generated template), and set the matching namespace. Confirm the Android manifest label is `قِطعة | QITAA`.
+The Android package ID and app label are set by the GitHub Actions workflow. For a local build, set the `applicationId` and namespace to `com.qitaa.marketplace`, the manifest label to `قِطعة | QITAA`, and add the Android `INTERNET` permission.
 
 Then:
 ```bash
 flutter pub get
-flutter build apk --release
+flutter build apk --release --dart-define=API_BASE_URL=https://your-api-host.example
 ```
 The APK is generated at:
 `build/app/outputs/flutter-apk/app-release.apk`
+
+For GitHub Actions builds, configure the repository secret `QITAA_API_BASE_URL` with the deployed HTTPS API base URL (without a trailing slash). The workflow requires this secret and embeds it into the APK; the default `YOUR-SERVER.onrender.com` value is only a placeholder.
 
 ## Run backend
 ```bash
@@ -38,9 +40,10 @@ npm install
 npm run dev
 ```
 Run `database/schema.sql` against PostgreSQL before using search endpoints.
+`GET /health` checks that the API process is running, and `GET /health/ready` also checks the PostgreSQL connection.
 
-## Important — this is source code, not a finished APK
-This workspace does not contain Flutter, Dart, Android SDK, or Gradle, so an APK cannot be compiled or verified here. The package is not yet a production-ready marketplace: real salvage yards and stores must onboard, inventory feeds must be connected, seller verification and payment/shipping integrations must be completed, and the app must pass device testing.
+## Important — starter app, not a production marketplace
+The Android APK can be built through the GitHub Actions workflow after configuring `QITAA_API_BASE_URL`. The package is not yet a production-ready marketplace: real salvage yards and stores must onboard, inventory feeds must be connected, seller verification and payment/shipping integrations must be completed, and the app must pass device testing.
 
 No live supplier inventory, payment gateway, carrier tracking, VIN decoding service, or guaranteed delivery SLA is connected by this starter. Never present estimated delivery as guaranteed unless a contracted carrier/supplier backs it.
 

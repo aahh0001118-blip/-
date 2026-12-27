@@ -1,7 +1,5 @@
-import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
-import 'config.dart';
+import 'services/api_service.dart';
 
 void main() => runApp(const QitaaApp());
 
@@ -46,19 +44,19 @@ class _HomePageState extends State<HomePage> {
   Future<void> searchMarket() async {
     setState(() { loading = true; status = 'جاري البحث...'; });
     try {
-      final params = <String, String>{};
-      if (city != 'كل المدن') params['city'] = city;
-      if (search.text.trim().isNotEmpty) params['q'] = search.text.trim();
-      final uri = Uri.parse('$apiBaseUrl/api/v1/offers').replace(queryParameters: params);
-      final response = await http.get(uri).timeout(const Duration(seconds: 12));
-      if (response.statusCode != 200) throw Exception('تعذر الاتصال بالخادم');
-      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      final data = await ApiService.searchOffers(
+        search: search.text,
+        city: city,
+      ) as Map<String, dynamic>;
       setState(() {
         offers = (data['items'] as List<dynamic>? ?? []);
         status = offers.isEmpty ? 'لا توجد عروض مطابقة حاليًا' : 'نتائج متاحة: ${offers.length}';
       });
-    } catch (_) {
-      setState(() { status = 'تعذر الاتصال بالخادم. تأكد من تشغيل الخادم وضبط عنوانه.'; offers = []; });
+    } catch (error) {
+      setState(() {
+        status = 'تعذر الاتصال بالخادم: $error';
+        offers = [];
+      });
     } finally {
       if (mounted) setState(() => loading = false);
     }
@@ -67,17 +65,17 @@ class _HomePageState extends State<HomePage> {
   Future<void> loadYards() async {
     setState(() { loading = true; status = 'جاري تحميل التشاليح...'; });
     try {
-      final params = city == 'كل المدن' ? <String,String>{} : {'city': city};
-      final uri = Uri.parse('$apiBaseUrl/api/v1/salvage-yards').replace(queryParameters: params);
-      final response = await http.get(uri).timeout(const Duration(seconds: 12));
-      if (response.statusCode != 200) throw Exception();
-      final data = jsonDecode(response.body) as Map<String,dynamic>;
+      final data = await ApiService.salvageYards(city: city)
+          as Map<String, dynamic>;
       setState(() {
         yards = data['items'] as List<dynamic>? ?? [];
         status = yards.isEmpty ? 'لا توجد تشاليح موثقة مسجلة في هذا النطاق بعد' : 'تشاليح موثقة: ${yards.length}';
       });
-    } catch (_) {
-      setState(() { status = 'تعذر الاتصال بالخادم'; yards = []; });
+    } catch (error) {
+      setState(() {
+        status = 'تعذر الاتصال بالخادم: $error';
+        yards = [];
+      });
     } finally {
       if (mounted) setState(() => loading = false);
     }

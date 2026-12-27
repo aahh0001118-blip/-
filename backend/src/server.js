@@ -12,6 +12,25 @@ const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
 const JWT_SECRET = process.env.JWT_SECRET;
 if (!JWT_SECRET) console.warn('WARNING: JWT_SECRET is not configured; auth endpoints will not be safe for production.');
 
+app.get('/health', (_req, res) => {
+  res.json({
+    ok: true,
+    service: 'QITAA',
+    status: 'running',
+    time: new Date().toISOString(),
+  });
+});
+
+app.get('/health/ready', async (_req, res) => {
+  try {
+    await pool.query('SELECT 1');
+    res.json({ ok: true, database: 'connected' });
+  } catch (error) {
+    console.error('Database readiness check failed:', error.message);
+    res.status(503).json({ ok: false, database: 'disconnected' });
+  }
+});
+
 function requireAuth(req, res, next) {
   const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
   if (!token || !JWT_SECRET) return res.status(401).json({ error: 'AUTH_REQUIRED' });
