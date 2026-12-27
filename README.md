@@ -41,7 +41,7 @@ cp .env.example .env
 npm install
 npm run dev
 ```
-Run `database/schema.sql` against PostgreSQL before using search endpoints.
+Run `database/schema.sql` against PostgreSQL, then run `database/migrations/001_seller_owner.sql` before deploying seller registration. The migration requires the `app_users` table and is safe to run more than once.
 `GET /health` checks that the API process is running, and `GET /health/ready` also checks the PostgreSQL connection.
 
 ## Important — starter app, not a production marketplace

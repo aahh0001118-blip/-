@@ -42,6 +42,86 @@ function requireAuth(req, res, next) {
   }
 }
 
+app.post('/api/v1/salvage-yards/register', async (req, res) => {
+  let client;
+  let transactionStarted = false;
+  try {
+    const {
+      full_name,
+      phone_e164,
+      password,
+      store_name,
+      city,
+      district,
+      address_text,
+      contact_phone,
+      commercial_registration,
+    } = req.body || {};
+    const required = [full_name, phone_e164, password, store_name, city, contact_phone];
+    if (required.some((value) => !String(value || '').trim()) || String(password).length < 10) {
+      return res.status(400).json({
+        error: 'INVALID_SALVAGE_REGISTRATION',
+        message: 'أكمل البيانات المطلوبة وكلمة مرور لا تقل عن 10 خانات',
+      });
+    }
+
+    const normalizedPhone = String(phone_e164).replace(/[\s-]/g, '');
+    if (!/^\+?[0-9]{9,15}$/.test(normalizedPhone)) {
+      return res.status(400).json({ error: 'INVALID_PHONE' });
+    }
+    if (!JWT_SECRET) return res.status(503).json({ error: 'AUTH_NOT_CONFIGURED' });
+
+    client = await pool.connect();
+    await client.query('BEGIN');
+    transactionStarted = true;
+    const hash = await bcrypt.hash(String(password), 12);
+    const userResult = await client.query(
+      `INSERT INTO app_users(full_name, phone_e164, password_hash, role)
+       VALUES($1,$2,$3,'seller') RETURNING id, full_name, role`,
+      [String(full_name).trim(), normalizedPhone, hash]
+    );
+    const user = userResult.rows[0];
+
+    const yardResult = await client.query(
+      `INSERT INTO sellers(owner_user_id, store_name, seller_type, country_code, city,
+         district, address_text, commercial_registration, status, contact_phone)
+       VALUES($1,$2,'salvage_yard','SA',$3,$4,$5,$6,'pending',$7)
+       RETURNING id, store_name, city, status`,
+      [
+        user.id,
+        String(store_name).trim(),
+        String(city).trim(),
+        String(district || '').trim() || null,
+        String(address_text || '').trim() || null,
+        String(commercial_registration || '').trim() || null,
+        String(contact_phone).trim(),
+      ]
+    );
+
+    await client.query('COMMIT');
+    transactionStarted = false;
+    const token = jwt.sign({ sub: user.id, role: user.role }, JWT_SECRET, { expiresIn: '7d' });
+    return res.status(201).json({
+      message: 'تم استلام طلب التسجيل، وسيظهر التشليح بعد التحقق من بياناته',
+      token,
+      user,
+      salvage_yard: yardResult.rows[0],
+    });
+  } catch (error) {
+    if (client && transactionStarted) await client.query('ROLLBACK');
+    if (error.code === '23505') {
+      return res.status(409).json({
+        error: 'PHONE_ALREADY_REGISTERED',
+        message: 'رقم الجوال مسجل مسبقًا',
+      });
+    }
+    console.error(error);
+    return res.status(500).json({ error: 'SALVAGE_REGISTRATION_FAILED' });
+  } finally {
+    client?.release();
+  }
+});
+
 
 // Basic phone/password auth scaffold. Production launch must add OTP phone verification,
 // rate limiting, account recovery, abuse controls and privacy/consent flows.

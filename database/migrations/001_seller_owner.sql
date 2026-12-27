@@ -1,0 +1,3 @@
+ALTER TABLE sellers
+  ADD COLUMN IF NOT EXISTS owner_user_id UUID UNIQUE
+  REFERENCES app_users(id) ON DELETE SET NULL;

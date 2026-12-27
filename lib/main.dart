@@ -139,6 +139,24 @@ class _HomePageState extends State<HomePage> {
           Expanded(child: OutlinedButton.icon(onPressed: loading ? null : loadYards,
             icon: const Icon(Icons.store), label: const Text('اعرض التشاليح'))),
         ]),
+        Card(
+          elevation: 0,
+          child: ListTile(
+            leading: const CircleAvatar(child: Icon(Icons.add_business)),
+            title: const Text(
+              'سجّل تشليحك في قِطعة',
+              style: TextStyle(fontWeight: FontWeight.bold),
+            ),
+            subtitle: const Text('افتح حسابًا لتسجيل منشأتك وطلب توثيقها'),
+            trailing: const Icon(Icons.chevron_left),
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => const SalvageRegistrationPage(),
+              ),
+            ),
+          ),
+        ),
         const SizedBox(height: 18),
         Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
           const Text('دليل التشاليح', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
@@ -183,6 +201,234 @@ class _HomePageState extends State<HomePage> {
       ]),
     ),
   );
+}
+
+class SalvageRegistrationPage extends StatefulWidget {
+  const SalvageRegistrationPage({super.key});
+
+  @override
+  State<SalvageRegistrationPage> createState() =>
+      _SalvageRegistrationPageState();
+}
+
+class _SalvageRegistrationPageState extends State<SalvageRegistrationPage> {
+  final formKey = GlobalKey<FormState>();
+  final name = TextEditingController();
+  final phone = TextEditingController();
+  final password = TextEditingController();
+  final store = TextEditingController();
+  final contact = TextEditingController();
+  final district = TextEditingController();
+  final address = TextEditingController();
+  final cr = TextEditingController();
+
+  String city = 'جدة';
+  bool sending = false;
+
+  @override
+  void dispose() {
+    name.dispose();
+    phone.dispose();
+    password.dispose();
+    store.dispose();
+    contact.dispose();
+    district.dispose();
+    address.dispose();
+    cr.dispose();
+    super.dispose();
+  }
+
+  Widget field(
+    String label,
+    TextEditingController controller, {
+    bool secret = false,
+    TextInputType? keyboard,
+    bool required = true,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: TextFormField(
+        controller: controller,
+        obscureText: secret,
+        keyboardType: keyboard,
+        decoration: InputDecoration(
+          labelText: label,
+          filled: true,
+          fillColor: Colors.white,
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(13),
+            borderSide: BorderSide.none,
+          ),
+        ),
+        validator: required
+            ? (value) => (value == null || value.trim().isEmpty)
+                ? 'هذا الحقل مطلوب'
+                : null
+            : null,
+      ),
+    );
+  }
+
+  Future<void> submit() async {
+    if (!formKey.currentState!.validate()) return;
+    if (password.text.length < 10) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('كلمة المرور يجب أن تكون 10 خانات على الأقل'),
+        ),
+      );
+      return;
+    }
+
+    setState(() => sending = true);
+    try {
+      await ApiService.registerSalvageYard(
+        fullName: name.text,
+        phone: phone.text,
+        password: password.text,
+        storeName: store.text,
+        city: city,
+        contactPhone: contact.text,
+        district: district.text,
+        address: address.text,
+        commercialRegistration: cr.text,
+      );
+
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (_) => AlertDialog(
+          title: const Text('تم استلام طلبك'),
+          content: const Text(
+            'تم تسجيل حساب التشليح. سيظهر في دليل قِطعة بعد مراجعة البيانات وتوثيق المنشأة.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('حسنًا'),
+            ),
+          ],
+        ),
+      );
+      if (mounted) Navigator.pop(context);
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('تعذر التسجيل: $error')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => sending = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const cities = [
+      'جدة',
+      'مكة المكرمة',
+      'الرياض',
+      'المدينة المنورة',
+      'الدمام',
+      'الطائف',
+      'أبها',
+      'تبوك',
+      'بريدة',
+      'حائل',
+      'جازان',
+      'نجران',
+    ];
+
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        appBar: AppBar(title: const Text('تسجيل تشليح جديد')),
+        body: Form(
+          key: formKey,
+          child: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              const Text(
+                'بيانات المسؤول',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 12),
+              field('اسم المسؤول', name),
+              field(
+                'رقم الجوال مع مفتاح الدولة مثل +9665xxxxxxxx',
+                phone,
+                keyboard: TextInputType.phone,
+              ),
+              field(
+                'كلمة المرور (10 خانات على الأقل)',
+                password,
+                secret: true,
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'بيانات التشليح',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 12),
+              field('اسم التشليح', store),
+              DropdownButtonFormField<String>(
+                value: city,
+                isExpanded: true,
+                decoration: InputDecoration(
+                  labelText: 'المدينة',
+                  filled: true,
+                  fillColor: Colors.white,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(13),
+                    borderSide: BorderSide.none,
+                  ),
+                ),
+                items: cities
+                    .map((value) =>
+                        DropdownMenuItem(value: value, child: Text(value)))
+                    .toList(),
+                onChanged: (value) {
+                  if (value != null) setState(() => city = value);
+                },
+              ),
+              const SizedBox(height: 12),
+              field(
+                'رقم التواصل مع التشليح',
+                contact,
+                keyboard: TextInputType.phone,
+              ),
+              field('الحي', district, required: false),
+              field('العنوان بالتفصيل', address, required: false),
+              field(
+                'رقم السجل التجاري (اختياري)',
+                cr,
+                required: false,
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'سيكون حسابك قيد المراجعة، ولن يظهر التشليح للعملاء قبل التوثيق.',
+                style: TextStyle(color: Colors.black54),
+              ),
+              const SizedBox(height: 16),
+              FilledButton.icon(
+                onPressed: sending ? null : submit,
+                icon: sending
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.how_to_reg),
+                label: Text(
+                  sending ? 'جارٍ إرسال الطلب...' : 'إرسال طلب التسجيل',
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 
