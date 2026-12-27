@@ -1,0 +1,60 @@
+# قِطعة | QITAA — Android Saudi Marketplace
+
+Package ID target: `com.qitaa.marketplace`
+Launch market: Saudi Arabia only.
+International marketplace: excluded from this release.
+Delivery policy: show only offers with a supplied delivery estimate of 14 days or less.
+
+## Included
+- Flutter Arabic RTL Android app source.
+- Node.js / Express REST API starter.
+- PostgreSQL schema for vehicles, sellers, products, offers, fitment and orders.
+- Saudi-only verified-seller search filter.
+- Supplier integration contract documentation.
+
+## Build requirements
+Flutter stable, Android SDK, JDK supported by the installed Flutter/Android Gradle Plugin, and PostgreSQL 15+.
+
+## Generate Android wrapper and set application ID
+From this folder:
+```bash
+flutter create --platforms=android --org com.qitaa .
+```
+Then set `applicationId "com.qitaa.marketplace"` in `android/app/build.gradle` (or `build.gradle.kts` depending on generated template), and set the matching namespace. Confirm the Android manifest label is `قِطعة | QITAA`.
+
+Then:
+```bash
+flutter pub get
+flutter build apk --release
+```
+The APK is generated at:
+`build/app/outputs/flutter-apk/app-release.apk`
+
+## Run backend
+```bash
+cd backend
+cp .env.example .env
+npm install
+npm run dev
+```
+Run `database/schema.sql` against PostgreSQL before using search endpoints.
+
+## Important — this is source code, not a finished APK
+This workspace does not contain Flutter, Dart, Android SDK, or Gradle, so an APK cannot be compiled or verified here. The package is not yet a production-ready marketplace: real salvage yards and stores must onboard, inventory feeds must be connected, seller verification and payment/shipping integrations must be completed, and the app must pass device testing.
+
+No live supplier inventory, payment gateway, carrier tracking, VIN decoding service, or guaranteed delivery SLA is connected by this starter. Never present estimated delivery as guaranteed unless a contracted carrier/supplier backs it.
+
+
+## City-based salvage yard directory
+- The app has a city selector and city-filtered salvage yard directory.
+- Seeded starter cities cover key Saudi cities across all 13 administrative regions; this is an extensible starter directory, not a claim that every municipality has been exhaustively listed.
+- `GET /api/v1/cities` returns the configured city directory.
+- `GET /api/v1/salvage-yards?city=جدة` lists verified Saudi salvage-yard accounts in that city.
+- `GET /api/v1/offers?city=جدة&q=دينمو` filters offers by city and query.
+- No real salvage yards have been automatically connected or populated. Each yard must register or be onboarded, submit its commercial details and location, and pass verification before appearing as a verified seller.
+
+## Messaging module
+- Added PostgreSQL tables for app users, conversations, participants and messages.
+- Added basic password registration/login and JWT-protected conversation APIs.
+- Added an initial in-app messaging entry screen.
+- This is not a finished real-time chat client: OTP verification, chat composer/history UI, image attachments, push notifications, reporting/blocking, rate limiting and production security review remain required.
