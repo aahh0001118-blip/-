@@ -62,7 +62,7 @@ jobs:
           manifest = Path("android/app/src/main/AndroidManifest.xml")
           text = manifest.read_text()
           text, label_count = re.subn(
-              r'android:label="[^"]+',
+              r'android:label="[^"]+"',
               'android:label="قِطعة | QITAA"',
               text,
               count=1,
