@@ -30,7 +30,9 @@ flutter build apk --release --dart-define=API_BASE_URL=https://your-api-host.exa
 The APK is generated at:
 `build/app/outputs/flutter-apk/app-release.apk`
 
-For GitHub Actions builds, configure the repository secret `QITAA_API_BASE_URL` with the deployed HTTPS API base URL (without a trailing slash). The workflow requires this secret and embeds it into the APK; the default `YOUR-SERVER.onrender.com` value is only a placeholder.
+For GitHub Actions builds, the workflow embeds the configured API URL in the APK. To use a different server, configure the repository secret `QITAA_API_BASE_URL` with its HTTPS base URL (without a trailing slash).
+
+The root `render.yaml` defines the `qitaa-api` web service and PostgreSQL database on Render. The mobile app defaults to `https://qitaa-api.onrender.com`; confirm that this service has been deployed and its `/health` endpoint responds before distributing the APK. Apply `database/schema.sql` to the provisioned PostgreSQL database before using marketplace endpoints.
 
 ## Run backend
 ```bash
@@ -43,7 +45,7 @@ Run `database/schema.sql` against PostgreSQL before using search endpoints.
 `GET /health` checks that the API process is running, and `GET /health/ready` also checks the PostgreSQL connection.
 
 ## Important — starter app, not a production marketplace
-The Android APK can be built through the GitHub Actions workflow after configuring `QITAA_API_BASE_URL`. The package is not yet a production-ready marketplace: real salvage yards and stores must onboard, inventory feeds must be connected, seller verification and payment/shipping integrations must be completed, and the app must pass device testing.
+The Android APK can be built through the GitHub Actions workflow using the configured API URL. The package is not yet a production-ready marketplace: real salvage yards and stores must onboard, inventory feeds must be connected, seller verification and payment/shipping integrations must be completed, and the app must pass device testing.
 
 No live supplier inventory, payment gateway, carrier tracking, VIN decoding service, or guaranteed delivery SLA is connected by this starter. Never present estimated delivery as guaranteed unless a contracted carrier/supplier backs it.
 

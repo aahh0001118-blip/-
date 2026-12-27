@@ -1,6 +1,6 @@
 const String apiBaseUrl = String.fromEnvironment(
   'API_BASE_URL',
-  defaultValue: 'https://YOUR-SERVER.onrender.com',
+  defaultValue: 'https://qitaa-api.onrender.com',
 );
 
 const Duration apiTimeout = Duration(seconds: 20);

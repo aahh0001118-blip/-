@@ -80,12 +80,8 @@ jobs:
           PY
       - name: Install dependencies and build release APK
         env:
-          API_BASE_URL: ${{ secrets.QITAA_API_BASE_URL }}
+          API_BASE_URL: ${{ secrets.QITAA_API_BASE_URL || 'https://qitaa-api.onrender.com' }}
         run: |
-          if [ -z "$API_BASE_URL" ]; then
-            echo "Missing GitHub secret QITAA_API_BASE_URL"
-            exit 1
-          fi
           flutter pub get
           flutter build apk --release --dart-define=API_BASE_URL="$API_BASE_URL"
       - name: Upload APK
