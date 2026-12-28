@@ -6,6 +6,7 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 
 const app = express();
+app.disable('x-powered-by');
 app.use(cors());
 app.use(express.json({ limit: '1mb' }));
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
@@ -108,7 +109,13 @@ app.post('/api/v1/salvage-yards/register', async (req, res) => {
       salvage_yard: yardResult.rows[0],
     });
   } catch (error) {
-    if (client && transactionStarted) await client.query('ROLLBACK');
+    if (client && transactionStarted) {
+      try {
+        await client.query('ROLLBACK');
+      } catch (rollbackError) {
+        console.error('Salvage registration rollback failed:', rollbackError);
+      }
+    }
     if (error.code === '23505') {
       return res.status(409).json({
         error: 'PHONE_ALREADY_REGISTERED',
@@ -162,16 +169,23 @@ app.post('/api/v1/auth/login', async (req, res) => {
 
 // Start a conversation with another registered user.
 app.post('/api/v1/conversations', requireAuth, async (req, res) => {
-  const client = await pool.connect();
+  let client;
+  let transactionStarted = false;
   try {
+    client = await pool.connect();
     const { recipient_user_id, subject, related_offer_id, first_message } = req.body || {};
     if (!recipient_user_id || !first_message || String(first_message).trim().length > 4000)
       return res.status(400).json({ error: 'INVALID_CONVERSATION' });
     if (recipient_user_id === req.user.sub)
       return res.status(400).json({ error: 'CANNOT_MESSAGE_SELF' });
     await client.query('BEGIN');
+    transactionStarted = true;
     const recipient = await client.query('SELECT id FROM app_users WHERE id=$1 AND is_active=TRUE', [recipient_user_id]);
-    if (!recipient.rowCount) { await client.query('ROLLBACK'); return res.status(404).json({error:'RECIPIENT_NOT_FOUND'}); }
+    if (!recipient.rowCount) {
+      await client.query('ROLLBACK');
+      transactionStarted = false;
+      return res.status(404).json({ error: 'RECIPIENT_NOT_FOUND' });
+    }
     const conv = await client.query(
       `INSERT INTO conversations(subject, related_offer_id) VALUES($1,$2) RETURNING id`,
       [subject || null, related_offer_id || null]
@@ -186,10 +200,21 @@ app.post('/api/v1/conversations', requireAuth, async (req, res) => {
       [conversationId, req.user.sub, String(first_message).trim()]
     );
     await client.query('COMMIT');
+    transactionStarted = false;
     res.status(201).json({ conversation_id: conversationId });
   } catch (e) {
-    await client.query('ROLLBACK'); console.error(e); res.status(500).json({error:'CONVERSATION_CREATE_FAILED'});
-  } finally { client.release(); }
+    if (client && transactionStarted) {
+      try {
+        await client.query('ROLLBACK');
+      } catch (rollbackError) {
+        console.error('Conversation rollback failed:', rollbackError);
+      }
+    }
+    console.error(e);
+    res.status(500).json({ error: 'CONVERSATION_CREATE_FAILED' });
+  } finally {
+    client?.release();
+  }
 });
 
 app.get('/api/v1/conversations', requireAuth, async (req, res) => {
@@ -249,8 +274,6 @@ app.post('/api/v1/conversations/:id/messages', requireAuth, async (req, res) => 
     res.status(201).json(result.rows[0]);
   } catch (e) { console.error(e); res.status(500).json({error:'MESSAGE_SEND_FAILED'}); }
 });
-
-app.get('/health', (_req, res) => res.json({ ok: true, service: 'qitaa-api' }));
 
 // Search only returns offers with a known ETA no greater than 14 days.
 // ETA is a supplier estimate until supported by a contracted carrier SLA.
@@ -340,6 +363,31 @@ app.get('/api/v1/parts/oem/:number', async (req, res) => {
   } catch {
     res.status(500).json({ error: 'OEM_LOOKUP_FAILED' });
   }
+});
+
+app.use((_req, res) => {
+  res.status(404).json({
+    error: 'NOT_FOUND',
+    message: 'مسار API غير موجود',
+  });
+});
+
+app.use((error, _req, res, next) => {
+  if (res.headersSent) return next(error);
+
+  const status = Number.isInteger(error.status) ? error.status : 500;
+  const invalidJson = error.type === 'entity.parse.failed';
+  if (status >= 500) console.error('Unhandled API error:', error);
+  return res.status(status).json({
+    error: invalidJson ? 'INVALID_JSON' : status === 404 ? 'NOT_FOUND' : 'REQUEST_FAILED',
+    message: invalidJson
+      ? 'صيغة JSON للطلب غير صالحة'
+      : status === 404
+          ? 'مسار API غير موجود'
+          : status >= 500
+              ? 'حدث خطأ في الخادم'
+              : 'تعذر معالجة الطلب',
+  });
 });
 
 app.listen(process.env.PORT || 3000, () => console.log(`QITAA API on ${process.env.PORT || 3000}`));

@@ -32,7 +32,7 @@ The APK is generated at:
 
 For GitHub Actions builds, the workflow embeds the configured API URL in the APK. To use a different server, configure the repository secret `QITAA_API_BASE_URL` with its HTTPS base URL (without a trailing slash).
 
-The root `render.yaml` defines the `qitaa-api` web service and PostgreSQL database on Render. The mobile app defaults to `https://qitaa-api.onrender.com`; confirm that this service has been deployed and its `/health` endpoint responds before distributing the APK. Apply `database/schema.sql` to the provisioned PostgreSQL database before using marketplace endpoints.
+The root `render.yaml` defines the `qitaa-api` web service and PostgreSQL database on Render. The mobile app defaults to `https://qitaa-api.onrender.com`; confirm that this service has been deployed and both `/health` and `/health/ready` respond before distributing the APK. Apply `database/schema.sql` to the provisioned PostgreSQL database, then run `database/migrations/001_seller_owner.sql` before using salvage-yard registration. `/health` checks the API process; `/health/ready` checks its database connection, not schema or migration completeness.
 
 ## Run backend
 ```bash
