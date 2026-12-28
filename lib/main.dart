@@ -1,30 +1,7 @@
-import 'dart:async';
 import 'package:flutter/material.dart';
 import 'services/api_service.dart';
 
-void main() {
-  runZonedGuarded(() {
-    WidgetsFlutterBinding.ensureInitialized();
-    ErrorWidget.builder = (details) => Directionality(
-          textDirection: TextDirection.rtl,
-          child: Scaffold(
-            body: Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Text(
-                  'تعذر تشغيل واجهة التطبيق: ${details.exception}',
-                  textAlign: TextAlign.center,
-                ),
-              ),
-            ),
-          ),
-        );
-    runApp(const QitaaApp());
-  }, (error, stack) {
-    debugPrint('QITAA startup error: $error');
-    debugPrintStack(stackTrace: stack);
-  });
-}
+void main() => runApp(const QitaaApp());
 
 class QitaaApp extends StatelessWidget {
   const QitaaApp({super.key});

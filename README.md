@@ -20,7 +20,7 @@ From this folder:
 ```bash
 flutter create --platforms=android --org com.qitaa .
 ```
-The Android package ID and app label are set by the GitHub Actions workflow. For a local build, set the `applicationId` and namespace to `com.qitaa.marketplace`, the manifest label to `قِطعة | QITAA`, and add the Android `INTERNET` permission.
+The Android package ID, generated `MainActivity` package/path, and manifest launcher class are aligned by the GitHub Actions workflow. Keep all of them at `com.qitaa.marketplace`; a mismatch makes Android unable to launch the app. The workflow verifies the compiled launcher class in the APK before uploading it. For a local build, also set the manifest label to `قِطعة | QITAA` and add the Android `INTERNET` permission.
 
 Then:
 ```bash

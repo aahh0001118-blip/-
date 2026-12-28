@@ -60,6 +60,34 @@ jobs:
           if not found:
               sys.exit("Generated Android Gradle file not found")
 
+          source_root = Path("android/app/src/main")
+          main_activities = list(source_root.rglob("MainActivity.kt"))
+          main_activities += list(source_root.rglob("MainActivity.java"))
+          if len(main_activities) != 1:
+              sys.exit(
+                  f"Expected exactly one generated MainActivity, found {len(main_activities)}"
+              )
+
+          activity = main_activities[0]
+          source = activity.read_text()
+          source, package_count = re.subn(
+              r"(?m)^package\s+[\w.]+\s*$",
+              "package com.qitaa.marketplace",
+              source,
+              count=1,
+          )
+          if not package_count:
+              sys.exit(f"Could not update MainActivity package in {activity}")
+
+          language_dir = "kotlin" if activity.suffix == ".kt" else "java"
+          activity_target = (
+              source_root / language_dir / "com/qitaa/marketplace" / activity.name
+          )
+          activity_target.parent.mkdir(parents=True, exist_ok=True)
+          activity_target.write_text(source)
+          if activity != activity_target:
+              activity.unlink()
+
           manifest = Path("android/app/src/main/AndroidManifest.xml")
           text = manifest.read_text()
           text, label_count = re.subn(
@@ -70,6 +98,14 @@ jobs:
           )
           if not label_count:
               sys.exit("Could not find app label in Android manifest")
+          text, activity_count = re.subn(
+              r'android:name="[^"]*MainActivity"',
+              'android:name="com.qitaa.marketplace.MainActivity"',
+              text,
+              count=1,
+          )
+          if not activity_count:
+              sys.exit("Could not find launcher MainActivity in Android manifest")
           if "android.permission.INTERNET" not in text:
               text = text.replace(
                   "<application",
@@ -77,6 +113,11 @@ jobs:
                   1,
               )
           manifest.write_text(text)
+
+          if "package com.qitaa.marketplace" not in activity_target.read_text():
+              sys.exit("Generated MainActivity package does not match the Android application ID")
+          if 'android:name="com.qitaa.marketplace.MainActivity"' not in text:
+              sys.exit("Manifest MainActivity does not match the Android application ID")
           PY
       - name: Install dependencies and build release APK
         env:
@@ -84,6 +125,21 @@ jobs:
         run: |
           flutter pub get
           flutter build apk --release --dart-define=API_BASE_URL="$API_BASE_URL"
+      - name: Verify compiled launcher activity
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import sys
+          import zipfile
+
+          apk = Path("build/app/outputs/flutter-apk/app-release.apk")
+          with zipfile.ZipFile(apk) as archive:
+              dex_files = [name for name in archive.namelist() if name.endswith(".dex")]
+              descriptor = b"Lcom/qitaa/marketplace/MainActivity;"
+              if not any(descriptor in archive.read(name) for name in dex_files):
+                  sys.exit("APK does not contain the manifest launcher class com.qitaa.marketplace.MainActivity")
+          print("APK contains the exact launcher class declared by AndroidManifest.xml")
+          PY
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
