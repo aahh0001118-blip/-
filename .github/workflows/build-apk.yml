@@ -84,6 +84,21 @@ jobs:
         run: |
           flutter pub get
           flutter build apk --release --dart-define=API_BASE_URL="$API_BASE_URL"
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: qitaa-release-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+  startup-test:
+    needs: build
+    runs-on: macos-14
+    steps:
+      - name: Download APK
+        uses: actions/download-artifact@v4
+        with:
+          name: qitaa-release-apk
+          path: apk
       - name: Test APK startup on Android 14
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -93,7 +108,7 @@ jobs:
           profile: pixel_2
           script: |
             set -euo pipefail
-            adb install -r build/app/outputs/flutter-apk/app-release.apk
+            adb install -r apk/app-release.apk
             adb logcat -c
             adb shell am start -W -n com.qitaa.marketplace/com.qitaa.marketplace.MainActivity
             sleep 15
@@ -112,9 +127,3 @@ jobs:
           name: qitaa-startup-crash-log
           path: qitaa-startup-logcat.txt
           if-no-files-found: ignore
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: qitaa-release-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
-          if-no-files-found: error
