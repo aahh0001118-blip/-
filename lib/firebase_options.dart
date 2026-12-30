@@ -1,7 +1,12 @@
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 
+// Copy the matching client values from Firebase Console > Project settings >
+// Your apps into the --dart-define values used for the Android build.
+// Never put service-account credentials in this file.
 class DefaultFirebaseOptions {
+  static const expectedProjectId = 'qitaa-89be1';
+
   static FirebaseOptions get currentPlatform {
     if (defaultTargetPlatform != TargetPlatform.android) {
       throw UnsupportedError('QITAA Firebase is configured for Android only.');
@@ -21,6 +26,6 @@ class DefaultFirebaseOptions {
       android.apiKey.isNotEmpty &&
       android.appId.isNotEmpty &&
       android.messagingSenderId.isNotEmpty &&
-      android.projectId.isNotEmpty &&
+      android.projectId == expectedProjectId &&
       (android.storageBucket?.isNotEmpty ?? false);
 }

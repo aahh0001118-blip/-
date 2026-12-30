@@ -150,6 +150,10 @@ jobs:
             echo "Set all five Firebase Actions secrets before building."
             exit 1
           fi
+          if [ "$FIREBASE_PROJECT_ID" != "qitaa-89be1" ]; then
+            echo "FIREBASE_PROJECT_ID must be qitaa-89be1."
+            exit 1
+          fi
           flutter pub get
           flutter build apk --release \
             --dart-define=FIREBASE_API_KEY="$FIREBASE_API_KEY" \

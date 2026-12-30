@@ -34,7 +34,18 @@ service cloud.firestore {
         && request.resource.data.keys().hasAll([
           'name', 'city', 'phone', 'address', 'approved', 'createdAt'
         ])
-        && request.resource.data.approved == resource.data.approved;
+        && request.resource.data.approved == resource.data.approved
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 120
+        && request.resource.data.city is string
+        && request.resource.data.city.size() > 0
+        && request.resource.data.city.size() <= 80
+        && request.resource.data.phone is string
+        && request.resource.data.phone.size() <= 32
+        && request.resource.data.address is string
+        && request.resource.data.address.size() <= 500;
       allow delete: if request.auth != null && request.auth.uid == yardId;
     }
 

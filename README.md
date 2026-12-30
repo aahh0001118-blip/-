@@ -37,15 +37,24 @@ The APK is generated at:
 `build/app/outputs/flutter-apk/app-release.apk`
 
 ## Firebase setup (Android)
-The app uses Firebase Authentication, Cloud Firestore and Firebase Storage for salvage-yard accounts, approved yard/part listings, and optional part photos. Offers from the former Render API are not used by this Firebase-backed catalog.
+The Android catalog uses Firebase Authentication, Cloud Firestore, and Firebase Storage. The Firebase project ID is `qitaa-89be1`; the Android application ID is `com.qitaa.marketplace`. `firebase-config.example.json` is a deliberately incomplete client-configuration template: obtain the four blank values from the Firebase Console; do not invent them. These values are Firebase client configuration, not service-account credentials.
 
-1. Create a Firebase project and register an Android app with application ID `com.qitaa.marketplace`.
-2. Enable **Email/Password** under Firebase Authentication, create a Firestore database, and enable Firebase Storage.
-3. Deploy `firestore.rules`, `storage.rules`, and `firestore.indexes.json` to the project. Keep new yards and parts `approved: false`; an administrator must review and approve them in Firebase Console before they become public.
-4. In the GitHub repository Actions secrets, add `FIREBASE_API_KEY`, `FIREBASE_APP_ID`, `FIREBASE_MESSAGING_SENDER_ID`, `FIREBASE_PROJECT_ID`, and `FIREBASE_STORAGE_BUCKET` from the Firebase Android app configuration. These are client configuration values, not server credentials; restrict the API key to the required Firebase APIs where supported.
-5. Run the `Build QITAA Android APK` workflow. It refuses to build an APK if any Firebase configuration value is missing.
+### One-time Firebase Console setup
+In the Firebase Console, open the existing `qitaa-89be1` project:
 
-For a local build, pass the same values as `--dart-define` arguments for those five names. Without valid Firebase configuration the app displays a setup screen instead of crashing during startup.
+1. In **Project settings > General > Your apps**, add an Android app with package name exactly `com.qitaa.marketplace`. Register it. Download `google-services.json` for your records, copy `firebase-config.example.json` to the ignored `firebase-config.local.json`, and fill its `apiKey`, `appId`, `messagingSenderId`, `projectId`, and `storageBucket` fields from `google-services.json`: `client[0].api_key[0].current_key`, `client[0].client_info.mobilesdk_app_id`, `project_info.project_number`, `project_info.project_id`, and `project_info.storage_bucket`, respectively. The `projectId` must be `qitaa-89be1`. Do not commit the populated local file. The repository's Flutter options are read from build-time `--dart-define` values rather than from a checked-in `google-services.json`; that file is ignored by Git.
+2. In **Authentication > Sign-in method**, enable **Email/Password**. This matches the current yard-registration/login UI; it is not phone-number authentication.
+3. In **Firestore Database**, create a database in production mode and choose the region that suits your users and existing project resources. The app uses the `salvage_yards` and `salvage_parts` collections. Do not switch to open test rules.
+4. In **Storage**, initialize the project's default bucket. Record the exact `storageBucket` shown in project configuration; do not guess its suffix.
+5. Install Firebase CLI and authenticate with `firebase login` using an account authorized for this project. From the repository root run `firebase use qitaa-89be1` then `firebase deploy --only firestore:rules,firestore:indexes,storage`. The checked-in `.firebaserc` and `firebase.json` already select this project and these rules/indexes.
+6. In **Firestore Data**, approve each legitimate yard by changing only its `approved` field to `true`; review yard identity/contact details first. Approve its part documents separately by setting their `approved` field to `true`. Owners cannot set or change approval through the app. New records remain private/pending by default.
+
+### Build-time Firebase configuration
+For GitHub Actions, add repository **Actions secrets** named `FIREBASE_API_KEY`, `FIREBASE_APP_ID`, `FIREBASE_MESSAGING_SENDER_ID`, `FIREBASE_PROJECT_ID`, and `FIREBASE_STORAGE_BUCKET`, using the corresponding values obtained above. `FIREBASE_PROJECT_ID` must be `qitaa-89be1`. The workflow fails rather than generating an APK with missing or mismatched Firebase configuration.
+
+For a local build, copy the five values from your ignored `firebase-config.local.json`, run `flutter pub get`, and pass them as `--dart-define` arguments to `flutter build apk --release` (see the command above). Never use a service-account JSON/key in a mobile client, GitHub Actions build define, or repository file. Without the client configuration, the app displays a Firebase setup error screen and does not attempt Firebase operations.
+
+The rules in this repository enforce owner-only pending registration and writes, approved-only public reads, and image uploads limited to the owner's yard path and 5 MiB. Apply them before distributing the app; they are source configuration and do not take effect until deployed to Firebase.
 
 ## Run backend
 ```bash
@@ -54,10 +63,10 @@ cp .env.example .env
 npm install
 npm run dev
 ```
-The Node/Render API source remains in the repository for reference, but the Android app's yard and part catalog no longer calls it.
+The Node/Render API source remains in the repository for reference, but the Android app's yard and parts catalog no longer calls it.
 
 ## Important — starter app, not a production marketplace
-The Android APK can be built through the GitHub Actions workflow using the configured API URL. The package is not yet a production-ready marketplace: real salvage yards must onboard, listings must be reviewed, and the app must pass device testing.
+The Android APK can be built through the GitHub Actions workflow using the configured Firebase project values. The package is not yet a production-ready marketplace: real salvage yards must onboard, listings must be reviewed, Firebase project rules/configuration must be deployed, and the app must pass device testing.
 
 No live supplier inventory, payment gateway, carrier tracking, VIN decoding service, or guaranteed delivery SLA is connected by this starter. Never present estimated delivery as guaranteed unless a contracted carrier/supplier backs it.
 

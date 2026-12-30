@@ -1,0 +1,9 @@
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+build/
+.firebase/
+firebase-debug.log
+firebase-config.local.json
+android/app/google-services.json
