@@ -1,10 +1,32 @@
 import 'package:flutter/material.dart';
-import 'services/api_service.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:image_picker/image_picker.dart';
+import 'firebase_options.dart';
+import 'services/salvage_service.dart';
 
-void main() => runApp(const QitaaApp());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  String? firebaseSetupError;
+  if (!DefaultFirebaseOptions.isConfigured) {
+    firebaseSetupError = 'إعداد Firebase غير مكتمل لهذا التطبيق.';
+  } else {
+    try {
+      await Firebase.initializeApp(
+        options: DefaultFirebaseOptions.currentPlatform,
+      );
+    } catch (error) {
+      debugPrint('Firebase initialization failed: $error');
+      firebaseSetupError = 'تعذر الاتصال بإعداد Firebase لهذا التطبيق.';
+    }
+  }
+  runApp(QitaaApp(firebaseSetupError: firebaseSetupError));
+}
 
 class QitaaApp extends StatelessWidget {
-  const QitaaApp({super.key});
+  const QitaaApp({super.key, this.firebaseSetupError});
+
+  final String? firebaseSetupError;
+
   @override
   Widget build(BuildContext context) => MaterialApp(
     debugShowCheckedModeBanner: false,
@@ -14,8 +36,32 @@ class QitaaApp extends StatelessWidget {
       colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF1757B8)),
       scaffoldBackgroundColor: const Color(0xFFF5F7FB),
     ),
-    home: const HomePage(),
+    home: firebaseSetupError == null
+        ? const HomePage()
+        : FirebaseSetupPage(message: firebaseSetupError!),
   );
+}
+
+class FirebaseSetupPage extends StatelessWidget {
+  const FirebaseSetupPage({required this.message, super.key});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: Scaffold(
+          body: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text(
+                '$message\n\nأكمل إعداد مشروع Firebase ثم أنشئ نسخة التطبيق من جديد.',
+                textAlign: TextAlign.center,
+              ),
+            ),
+          ),
+        ),
+      );
 }
 
 class HomePage extends StatefulWidget {
@@ -27,11 +73,10 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   final search = TextEditingController();
   String city = 'كل المدن';
-  String category = 'الكل';
   bool loading = false;
   String status = 'اختر مدينة أو ابحث في جميع مدن المملكة';
   List<dynamic> yards = [];
-  List<dynamic> offers = [];
+  List<dynamic> parts = [];
 
   static const cities = [
     'كل المدن','الرياض','الخرج','الدوادمي','مكة المكرمة','جدة','الطائف',
@@ -44,18 +89,32 @@ class _HomePageState extends State<HomePage> {
   Future<void> searchMarket() async {
     setState(() { loading = true; status = 'جاري البحث...'; });
     try {
-      final data = await ApiService.searchOffers(
-        search: search.text,
-        city: city,
-      ) as Map<String, dynamic>;
+      final snapshot = await SalvageService.getParts().first;
+      final query = search.text.trim().toLowerCase();
+      final results = snapshot.docs
+          .map((doc) => doc.data())
+          .where((part) {
+            final matchesQuery = query.isEmpty ||
+                (part['name']?.toString().toLowerCase().contains(query) ??
+                    false) ||
+                (part['car']?.toString().toLowerCase().contains(query) ??
+                    false);
+            final matchesCity = city == 'كل المدن' || part['city'] == city;
+            return matchesQuery && matchesCity;
+          })
+          .toList();
+      if (!mounted) return;
       setState(() {
-        offers = (data['items'] as List<dynamic>? ?? []);
-        status = offers.isEmpty ? 'لا توجد عروض مطابقة حاليًا' : 'نتائج متاحة: ${offers.length}';
+        parts = results;
+        status = parts.isEmpty
+            ? 'لا توجد قطع معتمدة مطابقة حاليًا'
+            : 'قطع متاحة: ${parts.length}';
       });
     } catch (error) {
+      if (!mounted) return;
       setState(() {
-        status = 'تعذر الاتصال بالخادم: $error';
-        offers = [];
+        status = 'تعذر تحميل القطع: $error';
+        parts = [];
       });
     } finally {
       if (mounted) setState(() => loading = false);
@@ -65,15 +124,20 @@ class _HomePageState extends State<HomePage> {
   Future<void> loadYards() async {
     setState(() { loading = true; status = 'جاري تحميل التشاليح...'; });
     try {
-      final data = await ApiService.salvageYards(city: city)
-          as Map<String, dynamic>;
+      final snapshot = await SalvageService.getYards().first;
+      final results = snapshot.docs
+          .map((doc) => doc.data())
+          .where((yard) => city == 'كل المدن' || yard['city'] == city)
+          .toList();
+      if (!mounted) return;
       setState(() {
-        yards = data['items'] as List<dynamic>? ?? [];
+        yards = results;
         status = yards.isEmpty ? 'لا توجد تشاليح موثقة مسجلة في هذا النطاق بعد' : 'تشاليح موثقة: ${yards.length}';
       });
     } catch (error) {
+      if (!mounted) return;
       setState(() {
-        status = 'تعذر الاتصال بالخادم: $error';
+        status = 'تعذر تحميل التشاليح: $error';
         yards = [];
       });
     } finally {
@@ -100,10 +164,10 @@ class _HomePageState extends State<HomePage> {
           child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('سوق قطع الغيار السعودي', style: TextStyle(color: Colors.white, fontSize: 23, fontWeight: FontWeight.bold)),
             SizedBox(height: 7),
-            Text('ابحث في التشاليح والمتاجر حسب المدينة', style: TextStyle(color: Colors.white70)),
+            Text('ابحث في التشاليح والقطع المعتمدة حسب المدينة', style: TextStyle(color: Colors.white70)),
             SizedBox(height: 12),
             Row(children: [Icon(Icons.local_shipping_outlined, color: Colors.white), SizedBox(width: 7),
-              Text('عروض بمدة توصيل لا تتجاوز 14 يومًا', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600))])
+              Text('قطع معتمدة من منشآت موثقة', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600))])
           ]),
         ),
         const SizedBox(height: 18),
@@ -124,7 +188,7 @@ class _HomePageState extends State<HomePage> {
         TextField(
           controller: search,
           decoration: InputDecoration(
-            hintText: 'اسم القطعة أو رقمها OEM',
+            hintText: 'اسم القطعة أو السيارة',
             filled: true, fillColor: Colors.white,
             prefixIcon: const Icon(Icons.search),
             border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
@@ -157,6 +221,22 @@ class _HomePageState extends State<HomePage> {
             ),
           ),
         ),
+        Card(
+          elevation: 0,
+          child: ListTile(
+            leading: const CircleAvatar(child: Icon(Icons.add_box_outlined)),
+            title: const Text(
+              'أضف قطعة إلى مخزونك',
+              style: TextStyle(fontWeight: FontWeight.bold),
+            ),
+            subtitle: const Text('يتطلب تسجيل الدخول بحساب تشليح'),
+            trailing: const Icon(Icons.chevron_left),
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const AddPartPage()),
+            ),
+          ),
+        ),
         const SizedBox(height: 18),
         Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
           const Text('دليل التشاليح', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
@@ -169,8 +249,8 @@ class _HomePageState extends State<HomePage> {
           elevation: 0, color: Colors.white,
           child: ListTile(
             leading: const CircleAvatar(child: Icon(Icons.car_repair)),
-            title: Text(y['store_name']?.toString() ?? 'تشليح'),
-            subtitle: Text([y['city'], y['district'], y['address_text']].where((e) => e != null && e.toString().isNotEmpty).join(' · ')),
+            title: Text(y['name']?.toString() ?? 'تشليح'),
+            subtitle: Text([y['city'], y['address'], y['phone']].where((e) => e != null && e.toString().isNotEmpty).join(' · ')),
             trailing: const Icon(Icons.verified, color: Colors.green),
           ),
         )),
@@ -184,20 +264,30 @@ class _HomePageState extends State<HomePage> {
             onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MessagesInfoPage())),
           ),
         ),
-        if (offers.isNotEmpty) ...[
+        if (parts.isNotEmpty) ...[
           const SizedBox(height: 18),
           const Text('نتائج القطع', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
-          ...offers.map((o) => Card(
+          ...parts.map((o) => Card(
             elevation: 0, color: Colors.white,
             child: ListTile(
+              leading: o['imageUrl'] is String && (o['imageUrl'] as String).isNotEmpty
+                  ? Image.network(
+                      o['imageUrl'] as String,
+                      width: 48,
+                      height: 48,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) =>
+                          const Icon(Icons.image_not_supported_outlined),
+                    )
+                  : const CircleAvatar(child: Icon(Icons.build_outlined)),
               title: Text(o['name']?.toString() ?? 'قطعة غيار'),
-              subtitle: Text('${o['store_name'] ?? 'بائع'} · ${o['city'] ?? ''} · ${o['delivery_days'] ?? '?'} يوم'),
-              trailing: Text('${o['price_sar'] ?? '--'} ر.س', style: const TextStyle(fontWeight: FontWeight.bold)),
+              subtitle: Text('${o['yardName'] ?? 'تشليح'} · ${o['city'] ?? ''} · ${o['car'] ?? ''}'),
+              trailing: Text('${o['price'] ?? '--'} ر.س', style: const TextStyle(fontWeight: FontWeight.bold)),
             ),
           ))
         ],
         const SizedBox(height: 22),
-        const Text('ملاحظة: لا تظهر إلا التشاليح الموثقة والعروض التي تتوفر لها مدة توصيل مسجلة. قاعدة المدن قابلة للتوسع، وتسجيل التشاليح يتطلب إدخال بياناتها والتحقق منها.', style: TextStyle(fontSize: 12, color: Colors.black54)),
+        const Text('لا تظهر إلا التشاليح والقطع التي اعتمدها المسؤول. طلبات التسجيل والقطع الجديدة تبقى قيد المراجعة حتى اعتمادها.', style: TextStyle(fontSize: 12, color: Colors.black54)),
       ]),
     ),
   );
@@ -214,13 +304,11 @@ class SalvageRegistrationPage extends StatefulWidget {
 class _SalvageRegistrationPageState extends State<SalvageRegistrationPage> {
   final formKey = GlobalKey<FormState>();
   final name = TextEditingController();
-  final phone = TextEditingController();
+  final email = TextEditingController();
   final password = TextEditingController();
   final store = TextEditingController();
-  final contact = TextEditingController();
-  final district = TextEditingController();
+  final phone = TextEditingController();
   final address = TextEditingController();
-  final cr = TextEditingController();
 
   String city = 'جدة';
   bool sending = false;
@@ -228,13 +316,11 @@ class _SalvageRegistrationPageState extends State<SalvageRegistrationPage> {
   @override
   void dispose() {
     name.dispose();
+    email.dispose();
     phone.dispose();
     password.dispose();
     store.dispose();
-    contact.dispose();
-    district.dispose();
     address.dispose();
-    cr.dispose();
     super.dispose();
   }
 
@@ -282,16 +368,14 @@ class _SalvageRegistrationPageState extends State<SalvageRegistrationPage> {
 
     setState(() => sending = true);
     try {
-      await ApiService.registerSalvageYard(
-        fullName: name.text,
-        phone: phone.text,
-        password: password.text,
-        storeName: store.text,
+      await SalvageService.registerYard(
+        ownerName: name.text,
+        name: store.text,
         city: city,
-        contactPhone: contact.text,
-        district: district.text,
+        phone: phone.text,
         address: address.text,
-        commercialRegistration: cr.text,
+        email: email.text,
+        password: password.text,
       );
 
       if (!mounted) return;
@@ -355,9 +439,9 @@ class _SalvageRegistrationPageState extends State<SalvageRegistrationPage> {
               const SizedBox(height: 12),
               field('اسم المسؤول', name),
               field(
-                'رقم الجوال مع مفتاح الدولة مثل +9665xxxxxxxx',
-                phone,
-                keyboard: TextInputType.phone,
+                'البريد الإلكتروني',
+                email,
+                keyboard: TextInputType.emailAddress,
               ),
               field(
                 'كلمة المرور (10 خانات على الأقل)',
@@ -394,16 +478,10 @@ class _SalvageRegistrationPageState extends State<SalvageRegistrationPage> {
               const SizedBox(height: 12),
               field(
                 'رقم التواصل مع التشليح',
-                contact,
+                phone,
                 keyboard: TextInputType.phone,
               ),
-              field('الحي', district, required: false),
-              field('العنوان بالتفصيل', address, required: false),
-              field(
-                'رقم السجل التجاري (اختياري)',
-                cr,
-                required: false,
-              ),
+              field('العنوان بالتفصيل', address),
               const SizedBox(height: 8),
               const Text(
                 'سيكون حسابك قيد المراجعة، ولن يظهر التشليح للعملاء قبل التوثيق.',
@@ -430,6 +508,152 @@ class _SalvageRegistrationPageState extends State<SalvageRegistrationPage> {
     );
   }
 }
+
+class AddPartPage extends StatefulWidget {
+  const AddPartPage({super.key});
+
+  @override
+  State<AddPartPage> createState() => _AddPartPageState();
+}
+
+class _AddPartPageState extends State<AddPartPage> {
+  final formKey = GlobalKey<FormState>();
+  final email = TextEditingController();
+  final password = TextEditingController();
+  final name = TextEditingController();
+  final car = TextEditingController();
+  final price = TextEditingController();
+  XFile? image;
+  bool sending = false;
+
+  bool get signedIn => SalvageService.auth.currentUser != null;
+
+  @override
+  void dispose() {
+    email.dispose();
+    password.dispose();
+    name.dispose();
+    car.dispose();
+    price.dispose();
+    super.dispose();
+  }
+
+  Future<void> pickImage() async {
+    final selected = await ImagePicker().pickImage(
+      source: ImageSource.gallery,
+      imageQuality: 85,
+      maxWidth: 1600,
+      maxHeight: 1600,
+    );
+    if (selected != null && mounted) setState(() => image = selected);
+  }
+
+  Future<void> submit() async {
+    if (!formKey.currentState!.validate()) return;
+    setState(() => sending = true);
+    try {
+      if (!signedIn) {
+        await SalvageService.signInYard(
+          email: email.text,
+          password: password.text,
+        );
+        if (mounted) setState(() {});
+        return;
+      }
+
+      await SalvageService.addPart(
+        name: name.text,
+        car: car.text,
+        price: price.text,
+        imageBytes: image == null ? null : await image!.readAsBytes(),
+        imageContentType: image?.mimeType,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('أُرسلت القطعة للمراجعة قبل نشرها.')),
+      );
+      Navigator.pop(context);
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('تعذر إكمال الطلب: $error')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => sending = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: Scaffold(
+          appBar: AppBar(
+            title: Text(signedIn ? 'إضافة قطعة' : 'دخول أصحاب التشاليح'),
+          ),
+          body: Form(
+            key: formKey,
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                if (!signedIn) ...[
+                  _partField('البريد الإلكتروني', email,
+                      keyboard: TextInputType.emailAddress),
+                  _partField('كلمة المرور', password, secret: true),
+                ] else ...[
+                  _partField('اسم القطعة', name),
+                  _partField('السيارة المناسبة', car),
+                  _partField('السعر بالريال', price,
+                      keyboard: TextInputType.number),
+                  OutlinedButton.icon(
+                    onPressed: sending ? null : pickImage,
+                    icon: const Icon(Icons.photo_library_outlined),
+                    label: Text(image == null ? 'اختر صورة للقطعة (اختياري)' : 'تم اختيار الصورة'),
+                  ),
+                ],
+                const SizedBox(height: 16),
+                FilledButton(
+                  onPressed: sending ? null : submit,
+                  child: Text(
+                    sending
+                        ? 'جارٍ الإرسال...'
+                        : signedIn
+                            ? 'إرسال القطعة للمراجعة'
+                            : 'تسجيل الدخول',
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+}
+
+Widget _partField(
+  String label,
+  TextEditingController controller, {
+  bool secret = false,
+  TextInputType? keyboard,
+}) =>
+    Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: TextFormField(
+        controller: controller,
+        obscureText: secret,
+        keyboardType: keyboard,
+        decoration: InputDecoration(
+          labelText: label,
+          filled: true,
+          fillColor: Colors.white,
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(13),
+            borderSide: BorderSide.none,
+          ),
+        ),
+        validator: (value) =>
+            (value == null || value.trim().isEmpty) ? 'هذا الحقل مطلوب' : null,
+      ),
+    );
 
 
 class MessagesInfoPage extends StatelessWidget {
